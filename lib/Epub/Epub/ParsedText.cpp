@@ -446,6 +446,13 @@ std::vector<size_t> ParsedText::computeLineBreaks(const GfxRenderer& renderer, c
   // (i + 1) (semantics b), so words[lineBreakIndices[i]] is the first word of the
   // next line after line i. If that word is a CJK leading punctuation, shift the
   // break one word forward so the punctuation lands at the end of line i.
+  //
+  // Width check: the W1 guard below only prevents duplicate indices. If the
+  // previous line is already at the right margin, pulling the punctuation back
+  // adds its width (~24px for 14pt CJK) past the edge. Compare the proposed new
+  // line width against effectivePageWidth (with 5% tolerance) and skip the
+  // pull-back if the line is too full. The CJK punctuation then stays on the
+  // next line as its leader — visually less ideal but no overflow.
   for (size_t i = 0; i + 1 < lineBreakIndices.size(); ++i) {
     const size_t nextBreak = lineBreakIndices[i];
     if (nextBreak >= totalWordCount) continue;
@@ -454,6 +461,39 @@ std::vector<size_t> ParsedText::computeLineBreaks(const GfxRenderer& renderer, c
     const unsigned char* p = reinterpret_cast<const unsigned char*>(nextWord.c_str());
     const uint32_t nextCp = utf8NextCodepoint(&p);
     if (!isCJKLeadingPunctuation(nextCp)) continue;
+
+    // Sum the current line's word widths plus inter-word gaps using the same
+    // getSpaceAdvance/getKerning formula the DP cost uses above.
+    const size_t prevBreak = (i == 0) ? 0 : lineBreakIndices[i - 1];
+    int currentLineWidth = 0;
+    for (size_t w = prevBreak; w < nextBreak; ++w) {
+      currentLineWidth += wordWidths[w];
+      if (w > prevBreak) {
+        if (!continuesVec[w]) {
+          currentLineWidth += renderer.getSpaceAdvance(fontId, lastCodepoint(words[w - 1]),
+                                                       firstCodepoint(words[w]), wordStyles[w - 1]);
+        } else {
+          currentLineWidth += renderer.getKerning(fontId, lastCodepoint(words[w - 1]),
+                                                  firstCodepoint(words[w]), wordStyles[w - 1]);
+        }
+      }
+    }
+    int newLineGap = 0;
+    if (!continuesVec[nextBreak]) {
+      newLineGap = renderer.getSpaceAdvance(fontId, lastCodepoint(words[nextBreak - 1]),
+                                            firstCodepoint(words[nextBreak]), wordStyles[nextBreak - 1]);
+    } else {
+      newLineGap = renderer.getKerning(fontId, lastCodepoint(words[nextBreak - 1]),
+                                       firstCodepoint(words[nextBreak]), wordStyles[nextBreak - 1]);
+    }
+    const int effectiveWidth = (i == 0) ? pageWidth - firstLineIndent : pageWidth;
+    const int overflowTolerance = effectiveWidth / 20;  // 5% absorption
+    if (currentLineWidth + newLineGap + wordWidths[nextBreak] > effectiveWidth + overflowTolerance) {
+      // Previous line is too full to absorb the CJK punctuation. Leave it on
+      // the next line as the leader (the original non-CJK behavior).
+      continue;
+    }
+
     // Pull the punctuation back to the previous line by advancing the break.
     if (lineBreakIndices[i] + 1 < lineBreakIndices[i + 1] &&
         lineBreakIndices[i] + 1 <= totalWordCount) {
@@ -573,6 +613,8 @@ std::vector<size_t> ParsedText::computeHyphenatedLineBreaks(const GfxRenderer& r
   }
 
   // CJK 避头标点 post-processing: see computeLineBreaks for full rationale.
+  // Width check: skip the pull-back if the previous line can't absorb the
+  // punctuation's width (would push 1 character past the right margin).
   const size_t totalWordCount = wordWidths.size();
   for (size_t i = 0; i + 1 < lineBreakIndices.size(); ++i) {
     const size_t nextBreak = lineBreakIndices[i];
@@ -582,6 +624,38 @@ std::vector<size_t> ParsedText::computeHyphenatedLineBreaks(const GfxRenderer& r
     const unsigned char* p = reinterpret_cast<const unsigned char*>(nextWord.c_str());
     const uint32_t nextCp = utf8NextCodepoint(&p);
     if (!isCJKLeadingPunctuation(nextCp)) continue;
+
+    // Sum the current line's word widths plus inter-word gaps using the same
+    // getSpaceAdvance/getKerning formula the greedy loop above uses.
+    const size_t prevBreak = (i == 0) ? 0 : lineBreakIndices[i - 1];
+    int currentLineWidth = 0;
+    for (size_t w = prevBreak; w < nextBreak; ++w) {
+      currentLineWidth += wordWidths[w];
+      if (w > prevBreak) {
+        if (!continuesVec[w]) {
+          currentLineWidth += renderer.getSpaceAdvance(fontId, lastCodepoint(words[w - 1]),
+                                                       firstCodepoint(words[w]), wordStyles[w - 1]);
+        } else {
+          currentLineWidth += renderer.getKerning(fontId, lastCodepoint(words[w - 1]),
+                                                  firstCodepoint(words[w]), wordStyles[w - 1]);
+        }
+      }
+    }
+    int newLineGap = 0;
+    if (!continuesVec[nextBreak]) {
+      newLineGap = renderer.getSpaceAdvance(fontId, lastCodepoint(words[nextBreak - 1]),
+                                            firstCodepoint(words[nextBreak]), wordStyles[nextBreak - 1]);
+    } else {
+      newLineGap = renderer.getKerning(fontId, lastCodepoint(words[nextBreak - 1]),
+                                       firstCodepoint(words[nextBreak]), wordStyles[nextBreak - 1]);
+    }
+    const int effectiveWidth = (i == 0) ? pageWidth - firstLineIndent : pageWidth;
+    const int overflowTolerance = effectiveWidth / 20;  // 5% absorption
+    if (currentLineWidth + newLineGap + wordWidths[nextBreak] > effectiveWidth + overflowTolerance) {
+      // Previous line is too full; leave the CJK punctuation on the next line.
+      continue;
+    }
+
     // Pull the punctuation back to the previous line.
     // Per Task 1.2 verification, lineBreakIndices[i] is the FIRST word of
     // the next line (semantics b), so we ADD 1 to push the next line's
