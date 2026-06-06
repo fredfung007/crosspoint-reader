@@ -90,6 +90,55 @@ inline SettingInfo buildFontFamilySetting(const SdCardFontRegistry* registry) {
   return s;
 }
 
+// Build the UI font family setting (SD card only + explicit "default").
+// Shown under Display category. Only installed when SD families are present.
+inline SettingInfo buildUiFontFamilySetting(const SdCardFontRegistry* registry) {
+  std::vector<std::string> sdFamilyNames;
+  if (registry) {
+    const auto& families = registry->getFamilies();
+    sdFamilyNames.reserve(families.size());
+    std::transform(families.begin(), families.end(), std::back_inserter(sdFamilyNames),
+                   [](const SdCardFontFamilyInfo& f) { return f.name; });
+  }
+
+  std::vector<std::string> allStringValues;
+  std::string def = std::string(I18N.get(StrId::STR_DEFAULT_VALUE)) + " (built-in)";
+  allStringValues.push_back(def);
+  allStringValues.insert(allStringValues.end(), sdFamilyNames.begin(), sdFamilyNames.end());
+
+  SettingInfo s;
+  s.nameId = StrId::STR_UI_FONT_FAMILY;
+  s.type = SettingType::ENUM;
+  s.enumStringValues = std::move(allStringValues);
+  s.key = "uiFontFamily";
+  s.category = StrId::STR_CAT_DISPLAY;
+
+  s.valueGetter = [sdFamilyNames]() -> uint8_t {
+    if (SETTINGS.uiFontFamilyName[0] != '\0') {
+      for (int i = 0; i < static_cast<int>(sdFamilyNames.size()); i++) {
+        if (sdFamilyNames[i] == SETTINGS.uiFontFamilyName) {
+          return static_cast<uint8_t>(1 + i);
+        }
+      }
+    }
+    return 0;  // default (built-in)
+  };
+
+  s.valueSetter = [sdFamilyNames](uint8_t v) {
+    if (v == 0) {
+      SETTINGS.uiFontFamilyName[0] = '\0';
+    } else {
+      int sdIdx = v - 1;
+      if (sdIdx < static_cast<int>(sdFamilyNames.size())) {
+        strncpy(SETTINGS.uiFontFamilyName, sdFamilyNames[sdIdx].c_str(), sizeof(SETTINGS.uiFontFamilyName) - 1);
+        SETTINGS.uiFontFamilyName[sizeof(SETTINGS.uiFontFamilyName) - 1] = '\0';
+      }
+    }
+  };
+
+  return s;
+}
+
 // Shared settings list used by both the device settings UI and the web settings API.
 // Each entry has a key (for JSON API) and category (for grouping).
 // ACTION-type entries and entries without a key are device-only.
@@ -123,6 +172,9 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
                           {StrId::STR_THEME_CLASSIC, StrId::STR_THEME_LYRA, StrId::STR_THEME_LYRA_EXTENDED,
                            StrId::STR_THEME_ROUNDEDRAFF},
                           "uiTheme", StrId::STR_CAT_DISPLAY),
+        // Placeholder for UI font (SD-only). Replaced at runtime with registry-aware
+        // version (with valueGetter/setter) when SD fonts are present. Hidden otherwise.
+        SettingInfo::Enum(StrId::STR_UI_FONT_FAMILY, nullptr, {}, "uiFontFamily", StrId::STR_CAT_DISPLAY),
         SettingInfo::Toggle(StrId::STR_SUNLIGHT_FADING_FIX, &CrossPointSettings::fadingFix, "fadingFix",
                             StrId::STR_CAT_DISPLAY),
 
@@ -248,6 +300,16 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
     if (it != v.end()) {
       *it = buildFontFamilySetting(registry);
     }
+    auto itUi = std::find_if(v.begin(), v.end(), [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_FONT_FAMILY; });
+    if (itUi != v.end()) {
+      *itUi = buildUiFontFamilySetting(registry);
+    }
+  } else {
+    // No SD fonts: remove the UI font placeholder so the entry does not appear
+    // (reader font placeholder stays as the built-in-only Enum).
+    v.erase(std::remove_if(v.begin(), v.end(),
+                           [](const SettingInfo& s) { return s.nameId == StrId::STR_UI_FONT_FAMILY; }),
+            v.end());
   }
   return v;
 }

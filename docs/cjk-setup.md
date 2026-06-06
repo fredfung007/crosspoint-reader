@@ -66,6 +66,10 @@ unreadable, or contains no `.cpfont` files.
 - The first-line paragraph indent (2x 我 width) should be visible.
 - The 2-bit anti-aliasing should give smooth diagonal strokes on CJK glyphs.
 
+## System UI font
+
+You can also set a CJK SD font for the *system UI* (menus, dialogs, settings) independently via Settings → Display → UI Font Family. This works even if your reader font is a different (or built-in) family.
+
 ## Troubleshooting
 
 - **"font not found" in the language selector**: verify the file is at
