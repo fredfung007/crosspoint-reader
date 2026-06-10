@@ -287,7 +287,8 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
     renderer.ensureSdCardFontReady(fontId, words, hyphenationEnabled, styleMask);
   }
 
-  const int pageWidth = viewportWidth;
+  const int pageWidth = viewportWidth - 1;  // 1px guard: rounding + X3 viewable variance
+                                            // (see GfxRenderer.cpp:1150 fix + ViewableMargins.h)
   auto wordWidths = calculateWordWidths(renderer, fontId);
 
   std::vector<size_t> lineBreakIndices;
@@ -343,7 +344,8 @@ std::vector<size_t> ParsedText::computeLineBreaks(const GfxRenderer& renderer, c
   // Ensure any word that would overflow even as the first entry on a line is split using fallback hyphenation.
   for (size_t i = 0; i < wordWidths.size(); ++i) {
     // First word needs to fit in reduced width if there's an indent
-    const int effectiveWidth = i == 0 ? pageWidth - firstLineIndent : pageWidth;
+    const int firstLineGuard = firstLineIndent + 1;
+    const int effectiveWidth = i == 0 ? pageWidth - firstLineGuard : pageWidth - 1;
     while (wordWidths[i] > effectiveWidth) {
       if (!hyphenateWordAtIndex(i, effectiveWidth, renderer, fontId, wordWidths, /*allowFallbackBreaks=*/true)) {
         break;
@@ -367,7 +369,7 @@ std::vector<size_t> ParsedText::computeLineBreaks(const GfxRenderer& renderer, c
     dp[i] = MAX_COST;
 
     // First line has reduced width due to text-indent
-    const int effectivePageWidth = i == 0 ? pageWidth - firstLineIndent : pageWidth;
+    const int effectivePageWidth = i == 0 ? pageWidth - firstLineIndent - 1 : pageWidth - 1;
 
     for (size_t j = i; j < totalWordCount; ++j) {
       // Add space before word j, unless it's the first word on the line or a continuation
@@ -486,8 +488,8 @@ std::vector<size_t> ParsedText::computeLineBreaks(const GfxRenderer& renderer, c
       newLineGap = renderer.getKerning(fontId, lastCodepoint(words[nextBreak - 1]),
                                        firstCodepoint(words[nextBreak]), wordStyles[nextBreak - 1]);
     }
-    const int effectiveWidth = (i == 0) ? pageWidth - firstLineIndent : pageWidth;
-    const int overflowTolerance = effectiveWidth / 20;  // 5% absorption
+    const int effectiveWidth = (i == 0) ? pageWidth - firstLineIndent - 1 : pageWidth - 1;
+    const int overflowTolerance = (effectiveWidth + 1) / 20;  // keep 5% but on the guarded width
     if (currentLineWidth + newLineGap + wordWidths[nextBreak] > effectiveWidth + overflowTolerance) {
       // Previous line is too full to absorb the CJK punctuation. Leave it on
       // the next line as the leader (the original non-CJK behavior).
@@ -559,7 +561,7 @@ std::vector<size_t> ParsedText::computeHyphenatedLineBreaks(const GfxRenderer& r
     int lineWidth = 0;
 
     // First line has reduced width due to text-indent
-    const int effectivePageWidth = isFirstLine ? pageWidth - firstLineIndent : pageWidth;
+    const int effectivePageWidth = isFirstLine ? pageWidth - firstLineIndent - 1 : pageWidth - 1;
 
     // Consume as many words as possible for current line, splitting when prefixes fit
     while (currentIndex < wordWidths.size()) {
@@ -649,8 +651,8 @@ std::vector<size_t> ParsedText::computeHyphenatedLineBreaks(const GfxRenderer& r
       newLineGap = renderer.getKerning(fontId, lastCodepoint(words[nextBreak - 1]),
                                        firstCodepoint(words[nextBreak]), wordStyles[nextBreak - 1]);
     }
-    const int effectiveWidth = (i == 0) ? pageWidth - firstLineIndent : pageWidth;
-    const int overflowTolerance = effectiveWidth / 20;  // 5% absorption
+    const int effectiveWidth = (i == 0) ? pageWidth - firstLineIndent - 1 : pageWidth - 1;
+    const int overflowTolerance = (effectiveWidth + 1) / 20;  // keep 5% but on the guarded width
     if (currentLineWidth + newLineGap + wordWidths[nextBreak] > effectiveWidth + overflowTolerance) {
       // Previous line is too full; leave the CJK punctuation on the next line.
       continue;
