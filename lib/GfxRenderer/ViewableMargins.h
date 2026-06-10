@@ -35,12 +35,11 @@ inline void computeOrientedViewableTRBL(uint16_t panelW, uint16_t panelH,
                                         Orientation o,
                                         int* outTop, int* outRight,
                                         int* outBottom, int* outLeft) {
-  // STUB: always X4 numbers (will be fixed in Task 3). This makes the
-  // RED test in Task 2 fail for the exact reason "X3 panel still gets X4 margins".
-  const int t = X4_MARGIN_TOP;
-  const int r = X4_MARGIN_RIGHT;
-  const int b = X4_MARGIN_BOTTOM;
-  const int l = X4_MARGIN_LEFT;
+  const bool isX3 = (panelW == 792 || panelH == 792);  // unique to X3_DISPLAY
+  const int t = isX3 ? X3_MARGIN_TOP : X4_MARGIN_TOP;
+  const int r = isX3 ? X3_MARGIN_RIGHT : X4_MARGIN_RIGHT;
+  const int b = isX3 ? X3_MARGIN_BOTTOM : X4_MARGIN_BOTTOM;
+  const int l = isX3 ? X3_MARGIN_LEFT : X4_MARGIN_LEFT;
 
   switch (o) {
     case Portrait:
