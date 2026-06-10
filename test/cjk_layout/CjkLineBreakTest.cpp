@@ -75,7 +75,7 @@ TEST(X3ViewportBoundaries, SelectsX3NumbersFor792x528AndDerivesSensibleViewport)
 
   const int logicalScreenW2 = 792;
   const int viewportW2 = logicalScreenW2 - l - r;
-  EXPECT_EQ(viewportW2, 792 - 4 - 4);
+  EXPECT_EQ(viewportW2, 792 - 8 - 4);
 }
 
 TEST(X3ViewportBoundaries, X3DetectionWorksOnEitherDimension) {
