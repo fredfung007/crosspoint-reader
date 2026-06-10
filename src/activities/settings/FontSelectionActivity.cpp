@@ -9,68 +9,39 @@
 #include "fontIds.h"
 
 FontSelectionActivity::FontSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                              const SdCardFontRegistry* registry, bool forUi)
-    : Activity("FontSelect", renderer, mappedInput), registry_(registry), forUi_(forUi) {}
+                                             const SdCardFontRegistry* registry)
+    : Activity("FontSelect", renderer, mappedInput), registry_(registry) {}
 
 void FontSelectionActivity::onEnter() {
   Activity::onEnter();
 
+  // Build combined font list: built-in + SD card fonts
   fonts_.clear();
+  fonts_.reserve(CrossPointSettings::BUILTIN_FONT_COUNT + (registry_ ? registry_->getFamilyCount() : 0));
 
-  if (forUi_) {
-    // UI font picker: "System default (built-in)" first, then ONLY SD card families (no reader builtins)
-    const size_t sdCount = registry_ ? registry_->getFamilyCount() : 0;
-    fonts_.reserve(1 + sdCount);
+  fonts_.push_back({I18N.get(StrId::STR_NOTO_SERIF), true, 0});
+  fonts_.push_back({I18N.get(StrId::STR_NOTO_SANS), true, 1});
+  fonts_.push_back({I18N.get(StrId::STR_OPEN_DYSLEXIC), true, 2});
 
-    std::string defaultName = std::string(I18N.get(StrId::STR_DEFAULT_VALUE)) + " (built-in)";
-    fonts_.push_back({defaultName, true, 0});
-
-    if (registry_) {
-      const auto& families = registry_->getFamilies();
-      for (int i = 0; i < static_cast<int>(families.size()); i++) {
-        fonts_.push_back({families[i].name, false, static_cast<uint8_t>(1 + i)});
-      }
+  if (registry_) {
+    const auto& families = registry_->getFamilies();
+    for (int i = 0; i < static_cast<int>(families.size()); i++) {
+      fonts_.push_back({families[i].name, false, static_cast<uint8_t>(CrossPointSettings::BUILTIN_FONT_COUNT + i)});
     }
+  }
 
-    // Find current selection: 0 = default, 1+ = SD index
-    selectedIndex_ = 0;
-    if (SETTINGS.uiFontFamilyName[0] != '\0' && registry_) {
-      const auto& families = registry_->getFamilies();
-      for (int i = 0; i < static_cast<int>(families.size()); i++) {
-        if (families[i].name == SETTINGS.uiFontFamilyName) {
-          selectedIndex_ = 1 + i;
-          break;
-        }
+  // Find current selection
+  selectedIndex_ = 0;
+  if (SETTINGS.sdFontFamilyName[0] != '\0' && registry_) {
+    const auto& families = registry_->getFamilies();
+    for (int i = 0; i < static_cast<int>(families.size()); i++) {
+      if (families[i].name == SETTINGS.sdFontFamilyName) {
+        selectedIndex_ = CrossPointSettings::BUILTIN_FONT_COUNT + i;
+        break;
       }
     }
   } else {
-    // Reader font picker: built-in + SD card fonts (existing behavior)
-    fonts_.reserve(CrossPointSettings::BUILTIN_FONT_COUNT + (registry_ ? registry_->getFamilyCount() : 0));
-
-    fonts_.push_back({I18N.get(StrId::STR_NOTO_SERIF), true, 0});
-    fonts_.push_back({I18N.get(StrId::STR_NOTO_SANS), true, 1});
-    fonts_.push_back({I18N.get(StrId::STR_OPEN_DYSLEXIC), true, 2});
-
-    if (registry_) {
-      const auto& families = registry_->getFamilies();
-      for (int i = 0; i < static_cast<int>(families.size()); i++) {
-        fonts_.push_back({families[i].name, false, static_cast<uint8_t>(CrossPointSettings::BUILTIN_FONT_COUNT + i)});
-      }
-    }
-
-    // Find current selection
-    selectedIndex_ = 0;
-    if (SETTINGS.sdFontFamilyName[0] != '\0' && registry_) {
-      const auto& families = registry_->getFamilies();
-      for (int i = 0; i < static_cast<int>(families.size()); i++) {
-        if (families[i].name == SETTINGS.sdFontFamilyName) {
-          selectedIndex_ = CrossPointSettings::BUILTIN_FONT_COUNT + i;
-          break;
-        }
-      }
-    } else {
-      selectedIndex_ = SETTINGS.fontFamily < CrossPointSettings::BUILTIN_FONT_COUNT ? SETTINGS.fontFamily : 0;
-    }
+    selectedIndex_ = SETTINGS.fontFamily < CrossPointSettings::BUILTIN_FONT_COUNT ? SETTINGS.fontFamily : 0;
   }
 
   requestUpdate();
@@ -101,30 +72,16 @@ void FontSelectionActivity::loop() {
 }
 
 void FontSelectionActivity::handleSelection() {
-  if (forUi_) {
-    // UI font: only default or SD name; never touch reader fontFamily/sdFontFamilyName
-    if (selectedIndex_ == 0) {
-      SETTINGS.uiFontFamilyName[0] = '\0';
-    } else if (registry_) {
-      int sdIdx = selectedIndex_ - 1;
-      const auto& families = registry_->getFamilies();
-      if (sdIdx < static_cast<int>(families.size())) {
-        strncpy(SETTINGS.uiFontFamilyName, families[sdIdx].name.c_str(), sizeof(SETTINGS.uiFontFamilyName) - 1);
-        SETTINGS.uiFontFamilyName[sizeof(SETTINGS.uiFontFamilyName) - 1] = '\0';
-      }
-    }
-  } else {
-    const auto& font = fonts_[selectedIndex_];
-    if (font.settingIndex < CrossPointSettings::BUILTIN_FONT_COUNT) {
-      SETTINGS.fontFamily = font.settingIndex;
-      SETTINGS.sdFontFamilyName[0] = '\0';
-    } else if (registry_) {
-      int sdIdx = font.settingIndex - CrossPointSettings::BUILTIN_FONT_COUNT;
-      const auto& families = registry_->getFamilies();
-      if (sdIdx < static_cast<int>(families.size())) {
-        strncpy(SETTINGS.sdFontFamilyName, families[sdIdx].name.c_str(), sizeof(SETTINGS.sdFontFamilyName) - 1);
-        SETTINGS.sdFontFamilyName[sizeof(SETTINGS.sdFontFamilyName) - 1] = '\0';
-      }
+  const auto& font = fonts_[selectedIndex_];
+  if (font.settingIndex < CrossPointSettings::BUILTIN_FONT_COUNT) {
+    SETTINGS.fontFamily = font.settingIndex;
+    SETTINGS.sdFontFamilyName[0] = '\0';
+  } else if (registry_) {
+    int sdIdx = font.settingIndex - CrossPointSettings::BUILTIN_FONT_COUNT;
+    const auto& families = registry_->getFamilies();
+    if (sdIdx < static_cast<int>(families.size())) {
+      strncpy(SETTINGS.sdFontFamilyName, families[sdIdx].name.c_str(), sizeof(SETTINGS.sdFontFamilyName) - 1);
+      SETTINGS.sdFontFamilyName[sizeof(SETTINGS.sdFontFamilyName) - 1] = '\0';
     }
   }
   finish();
@@ -137,38 +94,23 @@ void FontSelectionActivity::render(RenderLock&&) {
   const auto pageHeight = renderer.getScreenHeight();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight},
-                 I18N.get(forUi_ ? StrId::STR_UI_FONT_FAMILY : StrId::STR_FONT_FAMILY));
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_FONT_FAMILY));
 
   const int contentTop = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
   const int contentHeight = pageHeight - contentTop - metrics.buttonHintsHeight - metrics.verticalSpacing;
 
   // Determine which font index is currently active (to mark as "Selected")
   int currentFontIndex = 0;
-  if (forUi_) {
-    if (SETTINGS.uiFontFamilyName[0] != '\0' && registry_) {
-      const auto& families = registry_->getFamilies();
-      for (int i = 0; i < static_cast<int>(families.size()); i++) {
-        if (families[i].name == SETTINGS.uiFontFamilyName) {
-          currentFontIndex = 1 + i;
-          break;
-        }
+  if (SETTINGS.sdFontFamilyName[0] != '\0' && registry_) {
+    const auto& families = registry_->getFamilies();
+    for (int i = 0; i < static_cast<int>(families.size()); i++) {
+      if (families[i].name == SETTINGS.sdFontFamilyName) {
+        currentFontIndex = CrossPointSettings::BUILTIN_FONT_COUNT + i;
+        break;
       }
-    } else {
-      currentFontIndex = 0;
     }
   } else {
-    if (SETTINGS.sdFontFamilyName[0] != '\0' && registry_) {
-      const auto& families = registry_->getFamilies();
-      for (int i = 0; i < static_cast<int>(families.size()); i++) {
-        if (families[i].name == SETTINGS.sdFontFamilyName) {
-          currentFontIndex = CrossPointSettings::BUILTIN_FONT_COUNT + i;
-          break;
-        }
-      }
-    } else {
-      currentFontIndex = SETTINGS.fontFamily < CrossPointSettings::BUILTIN_FONT_COUNT ? SETTINGS.fontFamily : 0;
-    }
+    currentFontIndex = SETTINGS.fontFamily < CrossPointSettings::BUILTIN_FONT_COUNT ? SETTINGS.fontFamily : 0;
   }
 
   GUI.drawList(

@@ -197,14 +197,7 @@ void enterDeepSleep() {
   powerManager.startDeepSleep(gpio);
 }
 
-void ensureSdFontLoaded() {
-  sdFontSystem.ensureLoaded(renderer);
-  // ensureLoaded now tails with ensureUiFontLoaded for sync after reader changes,
-  // but we also ensure UI explicitly here for call sites that only want to
-  // refresh the reader (e.g. some result handlers) — the second call is a fast
-  // no-op when the UI family is already correct.
-  sdFontSystem.ensureUiFontLoaded(renderer);
-}
+void ensureSdFontLoaded() { sdFontSystem.ensureLoaded(renderer); }
 
 void setupDisplayAndFonts() {
   display.begin();
@@ -233,17 +226,12 @@ void setupDisplayAndFonts() {
   renderer.insertFont(OPENDYSLEXIC_12_FONT_ID, opendyslexic12FontFamily);
   renderer.insertFont(OPENDYSLEXIC_14_FONT_ID, opendyslexic14FontFamily);
 #endif  // OMIT_FONTS
-  renderer.insertFont(UI_10_BUILTIN_FONT_ID, ui10FontFamily);
-  renderer.insertFont(UI_12_BUILTIN_FONT_ID, ui12FontFamily);
-  renderer.insertFont(SMALL_BUILTIN_FONT_ID, smallFontFamily);
+  renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
+  renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
+  renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
 
   // Discover and load SD card fonts
   sdFontSystem.begin(renderer);
-
-  // Ensure any separate UI SD font family is loaded (independent of reader sdFontFamilyName).
-  // The real multi-family logic lives in SdCardFontSystem (see dedicated task); this calls the
-  // entry point we add below.
-  sdFontSystem.ensureUiFontLoaded(renderer);
 
   LOG_DBG("MAIN", "Fonts setup");
 }

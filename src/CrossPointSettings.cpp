@@ -381,24 +381,3 @@ int CrossPointSettings::getReaderFontId() const {
       }
   }
 }
-
-int CrossPointSettings::getUiFontId(int sizeEnum) const {
-  // Check SD card UI font first (independent of reader sdFontFamilyName).
-  // Reuses the same resolver trampoline installed by SdCardFontSystem.
-  // Spec: docs/superpowers/specs/2026-06-04-cjk-ui-font-design.md:34-48 (and 106-108 for silent fallback).
-  if (uiFontFamilyName[0] != '\0' && sdFontIdResolver) {
-    int id = sdFontIdResolver(sdFontResolverCtx, uiFontFamilyName, static_cast<uint8_t>(sizeEnum));
-    if (id != 0) return id;
-    // Fall through to built-in if SD font family not found / not loaded (spec:106-108 silent fallback)
-  }
-
-  // Fallback to built-in UI font IDs (the fixed hashes, *not* the dynamic UI_*_FONT_ID() inlines,
-  // to avoid recursion and to match what main.cpp registers the builtin families under).
-  // See fontIds.h (generated) for the _BUILTIN_ symbols and generator.
-  switch (sizeEnum) {
-    case 8:  return SMALL_BUILTIN_FONT_ID;
-    case 10: return UI_10_BUILTIN_FONT_ID;
-    case 12: return UI_12_BUILTIN_FONT_ID;
-    default: return UI_12_BUILTIN_FONT_ID;
-  }
-}

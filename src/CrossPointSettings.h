@@ -213,14 +213,12 @@ class CrossPointSettings {
   uint8_t fadingFix = 0;
   // Use book's embedded CSS styles for EPUB rendering (1 = enabled, 0 = disabled)
   uint8_t embeddedStyle = 1;
-   // Focus Reading - emphasizes the first part of words with bold
-   uint8_t focusReadingEnabled = 0;
-   // SD card font family name (empty = use built-in fontFamily)
-   char sdFontFamilyName[32] = "";
-   // SD card font family for system UI; "" = use built-in (CJK UI support)
-   char uiFontFamilyName[32] = "";
-   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
-   uint8_t showHiddenFiles = 0;
+  // Focus Reading - emphasizes the first part of words with bold
+  uint8_t focusReadingEnabled = 0;
+  // SD card font family name (empty = use built-in fontFamily)
+  char sdFontFamilyName[32] = "";
+  // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
+  uint8_t showHiddenFiles = 0;
   // Image rendering mode in EPUB reader
   uint8_t imageRendering = IMAGES_DISPLAY;
   // Tilt-based page turning (X3 only — requires QMI8658 IMU)
@@ -239,14 +237,13 @@ class CrossPointSettings {
   SdFontIdResolver sdFontIdResolver = nullptr;
   void* sdFontResolverCtx = nullptr;
 
-   uint16_t getPowerButtonDuration() const {
-     return (shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP) ? 10 : 400;
-   }
-   int getReaderFontId() const;
-   int getUiFontId(int sizeEnum) const;
+  uint16_t getPowerButtonDuration() const {
+    return (shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP) ? 10 : 400;
+  }
+  int getReaderFontId() const;
 
-   // If count_only is true, returns the number of settings items that would be written.
-   uint8_t writeSettings(FsFile& file, bool count_only = false) const;
+  // If count_only is true, returns the number of settings items that would be written.
+  uint8_t writeSettings(FsFile& file, bool count_only = false) const;
 
   bool saveToFile() const;
   bool loadFromFile();

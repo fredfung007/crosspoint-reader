@@ -146,10 +146,6 @@ bool JsonSettingsIO::saveSettings(const CrossPointSettings& s, const char* path)
   if (s.sdFontFamilyName[0] != '\0') {
     doc["sdFontFamilyName"] = s.sdFontFamilyName;
   }
-  // UI font family name — not in SettingsList, save manually (optional, "" = built-in)
-  if (s.uiFontFamilyName[0] != '\0') {
-    doc["uiFontFamilyName"] = s.uiFontFamilyName;
-  }
 
   // Language -- managed by LanguageSelectActivity, not in SettingsList.
   // Stored as ISO code string ("EN", "DE", ...) for stability across enum reorders.
@@ -244,10 +240,6 @@ bool JsonSettingsIO::loadSettings(CrossPointSettings& s, const char* json, bool*
   const char* sfn = doc["sdFontFamilyName"] | "";
   strncpy(s.sdFontFamilyName, sfn, sizeof(s.sdFontFamilyName) - 1);
   s.sdFontFamilyName[sizeof(s.sdFontFamilyName) - 1] = '\0';
-  // UI font family name — not in SettingsList, load manually (default "" = built-in for absent key / old JSON)
-  const char* uifn = doc["uiFontFamilyName"] | "";
-  strncpy(s.uiFontFamilyName, uifn, sizeof(s.uiFontFamilyName) - 1);
-  s.uiFontFamilyName[sizeof(s.uiFontFamilyName) - 1] = '\0';
 
   // Language -- stored as code string for stability across enum reorders.
   if (doc["language"].is<const char*>()) {

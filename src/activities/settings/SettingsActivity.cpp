@@ -191,19 +191,7 @@ void SettingsActivity::toggleCurrentSetting() {
                              [this](const ActivityResult&) {
                                SETTINGS.saveToFile();
                                rebuildSettingsLists();
-                               ensureSdFontLoaded();
                              });
-      return;
-    }
-    if (setting.nameId == StrId::STR_UI_FONT_FAMILY) {
-      // Launch UI font selection (SD families + default only; independent of reader font)
-      startActivityForResult(
-          std::make_unique<FontSelectionActivity>(renderer, mappedInput, &sdFontSystem.registry(), /*forUi=*/true),
-          [this](const ActivityResult&) {
-            SETTINGS.saveToFile();
-            rebuildSettingsLists();
-            ensureSdFontLoaded();
-          });
       return;
     }
     const uint8_t totalValues = setting.enumStringValues.empty()
