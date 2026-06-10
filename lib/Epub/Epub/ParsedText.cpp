@@ -259,7 +259,7 @@ void ParsedText::layoutAndExtractLines(const GfxRenderer& renderer, const int fo
   if (cjkFirstLineIndentNeeded_) {
     cjkFirstLineIndentNeeded_ = false;
     if (!wordStyles.empty()) {
-      const uint16_t woWidth = renderer.getTextWidth(fontId, "\xe6\x88\x91", wordStyles[0]);
+      const uint16_t woWidth = renderer.getTextAdvanceX(fontId, "\xe6\x88\x91", wordStyles[0]);
       // Strip the em-space inserted by applyParagraphIndent (if any).
       if (words.front().size() >= 3 && static_cast<unsigned char>(words.front()[0]) == 0xE2 &&
           static_cast<unsigned char>(words.front()[1]) == 0x80 && static_cast<unsigned char>(words.front()[2]) == 0x83) {
