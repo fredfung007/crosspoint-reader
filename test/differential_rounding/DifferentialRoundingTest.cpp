@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
 
 #include "lib/EpdFont/EpdFont.h"
 #include "lib/EpdFont/EpdFontData.h"
@@ -360,6 +361,53 @@ void testHeightCalculation() {
   PASS();
 }
 
+void testCJKFracAdvanceFidelity() {
+  printf("testCJKFracAdvanceFidelity (RED until SD fast-path uses stepped snap)...\n");
+
+  // Sample CJK-ish advances in 12.4 fp4 (frac parts chosen to hit 0.5 boundaries
+  // where absolute sum-then-toPixel diverges from iterated toPixel(prev)).
+  // Mirrors the situation for long CJK runs under SdCardFont (no kerns in the
+  // advance table path).
+  const std::vector<int32_t> advances = {
+      0xE8,  // 14.5
+      0xF0,  // 15.0
+      0xE8,  // 14.5
+      0xD8,  // 13.5
+      0xF8,  // 15.5
+      0xE0,  // 14.0
+  };
+
+  // The buggy "layout style" currently in GfxRenderer.cpp:1152-1157
+  // (raw sum then one final toPixel).
+  int32_t sumFP = 0;
+  for (int32_t a : advances) sumFP += a;
+  int buggyLayout = fp4::toPixel(sumFP);
+
+  // The correct stepped style (what drawText does, what non-SD path does).
+  int stepped = 0;
+  int32_t prev = 0;
+  for (int32_t a : advances) {
+    if (prev != 0) {
+      stepped += fp4::toPixel(prev);  // + 0 kern (SD path has none)
+    }
+    prev = a;
+  }
+  stepped += fp4::toPixel(prev);
+
+  // Desired property for CJK layout fidelity: the number layout uses for
+  // wordWidths / currlen must equal the number the renderer will actually step.
+  // This assert FAILS today (proves the root cause at GfxRenderer.cpp:1150-1158).
+  ASSERT_EQ(buggyLayout, stepped);
+
+  // Also document a "long line" guard: even a tight pageWidth should not be
+  // exceeded when using the correct stepped measurement.
+  const int assumedPage = 80;  // small synthetic page for the 6-glyph run
+  ASSERT_TRUE(stepped <= assumedPage);
+
+  printf("  (If you see this, the RED assert above did not fire — check seq.)\n");
+  PASS();
+}
+
 int main() {
   printf("=== Differential Rounding Tests ===\n\n");
 
@@ -375,6 +423,7 @@ int main() {
   testPairConsistencyViaFont();
   testNullGlyphAdvancePreserved();
   testHeightCalculation();
+  testCJKFracAdvanceFidelity();
 
   printf("\n=== Results: %d passed, %d failed ===\n", testsPassed, testsFailed);
   return testsFailed > 0 ? 1 : 0;
