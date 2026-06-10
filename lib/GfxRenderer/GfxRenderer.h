@@ -12,6 +12,7 @@ class SdCardFont;
 #include <vector>
 
 #include "Bitmap.h"
+#include "ViewableMargins.h"
 
 // Color representation: uint8_t mapped to 4x4 Bayer matrix dithering levels
 // 0 = transparent, 1-16 = gray levels (white to black)
@@ -67,6 +68,12 @@ class GfxRenderer {
       : display(halDisplay), renderMode(BW), orientation(Portrait), fadingFix(false) {}
   ~GfxRenderer() { freeBwBufferChunks(); }
 
+// VIEWABLE_MARGIN_* remain the X4 values for any code that reads the
+// public static consts directly. X3 selection happens at runtime inside
+// getOrientedViewableTRBL via the pure helper (see ViewableMargins.h).
+// Justification: GfxRenderer.cpp:1375 (the switch we are about to replace),
+// EInkDisplay.h:31 (X3 unique dims), HalDisplay.cpp:15 (the only place
+// setDisplayX3 is called).
   static constexpr int VIEWABLE_MARGIN_TOP = 9;
   static constexpr int VIEWABLE_MARGIN_RIGHT = 3;
   static constexpr int VIEWABLE_MARGIN_BOTTOM = 3;
