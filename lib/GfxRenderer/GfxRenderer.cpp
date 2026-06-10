@@ -1149,12 +1149,18 @@ int GfxRenderer::getTextAdvanceX(const int fontId, const char* text, EpdFontFami
   // where kern/lig data was not loaded.
   auto sdIt = sdCardFonts_.find(fontId);
   if (sdIt != sdCardFonts_.end() && sdIt->second->hasAdvanceTable()) {
-    int32_t widthFP = 0;
+    int widthPx = 0;
+    int32_t prevAdvanceFP = 0;
     const uint8_t styleIdx = resolveSdCardStyle(*sdIt->second, style);
     while (uint32_t cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text))) {
-      widthFP += sdIt->second->getAdvance(cp, styleIdx);
+      const int32_t adv = sdIt->second->getAdvance(cp, styleIdx);
+      if (prevAdvanceFP != 0) {
+        widthPx += fp4::toPixel(prevAdvanceFP);  // snap previous (no kern in SD layout path)
+      }
+      prevAdvanceFP = adv;
     }
-    return fp4::toPixel(widthFP);
+    widthPx += fp4::toPixel(prevAdvanceFP);  // final glyph
+    return widthPx;
   }
 
   const auto fontIt = fontMap.find(fontId);

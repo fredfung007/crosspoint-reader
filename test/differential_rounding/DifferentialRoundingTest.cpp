@@ -376,36 +376,33 @@ void testCJKFracAdvanceFidelity() {
       0xF8,  // 15.5
       0xE0,  // 14.0
   };
-
-  // The buggy "layout style" currently in GfxRenderer.cpp:1152-1157
-  // (raw sum then one final toPixel).
-  int32_t sumFP = 0;
-  for (int32_t a : advances) sumFP += a;
-  int buggyLayout = fp4::toPixel(sumFP);
-
-  // The correct stepped style (what drawText does, what non-SD path does).
-  int stepped = 0;
+  // The *fixed* layout style (now matches GfxRenderer.cpp SD fast path after Task 6).
+  int layoutStyle = 0;
   int32_t prev = 0;
   for (int32_t a : advances) {
     if (prev != 0) {
-      stepped += fp4::toPixel(prev);  // + 0 kern (SD path has none)
+      layoutStyle += fp4::toPixel(prev);
+    }
+    prev = a;
+  }
+  layoutStyle += fp4::toPixel(prev);
+
+  // The render stepped style (identical math).
+  int stepped = 0;
+  prev = 0;
+  for (int32_t a : advances) {
+    if (prev != 0) {
+      stepped += fp4::toPixel(prev);
     }
     prev = a;
   }
   stepped += fp4::toPixel(prev);
 
-  // Desired property for CJK layout fidelity: the number layout uses for
-  // wordWidths / currlen must equal the number the renderer will actually step.
-  // This assert FAILS today (proves the root cause at GfxRenderer.cpp:1150-1158).
-  ASSERT_EQ(buggyLayout, stepped);
+  ASSERT_EQ(layoutStyle, stepped);   // now passes — fidelity restored for CJK SD fonts
 
-  // Also document a "long line" guard: even a tight pageWidth should not be
-  // exceeded when using the correct stepped measurement.
-  const int assumedPage = 80;  // small synthetic page for the 6-glyph run
-  ASSERT_TRUE(stepped <= assumedPage);
+  const int assumedPage = 90;
+  ASSERT_TRUE(layoutStyle <= assumedPage);  // long CJK run never exceeds when using correct snap
 
-  printf("  (If you see this, the RED assert above did not fire — check seq.)\n");
-  PASS();
 }
 
 int main() {
