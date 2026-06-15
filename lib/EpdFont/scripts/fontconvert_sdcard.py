@@ -73,6 +73,19 @@ INTERVAL_PRESETS = {
                     (0x1EA0, 0x1EF9), (0x2000, 0x206F), (0x20A0, 0x20CF),
                     (0x2070, 0x209F), (0x2190, 0x21FF), (0x2200, 0x22FF),
                     (0xFB00, 0xFB06)],
+    # Union of "reading" (high-quality Latin + symbols for literary fiction)
+    # plus "cjk" (core CJK ideographs, kana, hangul-adjacent punctuation, fullwidth forms).
+    # Intended for bilingual English + Chinese books: one SD font family serves both scripts.
+    # Size is larger than pure "cjk" or "reading" alone but still practical for SD card.
+    "mixed":       [(0x0020, 0x024F), (0x0300, 0x036F), (0x0370, 0x03FF),
+                    (0x0400, 0x04FF), (0x1E00, 0x1EFF), (0x2000, 0x206F),
+                    (0x2070, 0x209F), (0x20A0, 0x20CF), (0x2150, 0x218F),
+                    (0x2190, 0x21FF), (0x2200, 0x22FF), (0x2500, 0x257F),
+                    (0x25A0, 0x25FF), (0x2600, 0x26FF), (0x2700, 0x27BF),
+                    (0xFB00, 0xFB06),
+                    # CJK blocks (from "cjk" preset)
+                    (0x3000, 0x303F), (0x3040, 0x309F), (0x30A0, 0x30FF),
+                    (0x4E00, 0x9FFF), (0xF900, 0xFAFF), (0xFF00, 0xFFEF)],
 }
 
 # Regex for parsing unnamed hex range intervals: (0xSTART-0xEND)
@@ -244,16 +257,20 @@ def _extract_pairpos_subtable(subtable, glyph_to_cp, raw_kern):
                         raw_kern[key] = raw_kern.get(key, 0) + xa
 
 
-def extract_kerning_fonttools(font_path, codepoints, ppem):
+def extract_kerning_fonttools(font_path, codepoints, ppem, face_index=0):
     """Extract kerning pairs from a font file using fonttools.
 
     Returns dict of {(leftCp, rightCp): pixel_adjust} for the given
     codepoints.  Values are scaled from font design units to integer
     pixels at ppem.
+
+    face_index: index into a TrueType Collection (.ttc / .otc). Use 0 for
+    most single-face TTF/OTF files. For Apple's Hiragino/PingFang TTCs you
+    will typically need a non-zero index (inspect with otfinfo -i).
     """
     from fontTools.ttLib import TTFont
 
-    font = TTFont(font_path)
+    font = TTFont(font_path, fontNumber=face_index)
     units_per_em = font['head'].unitsPerEm
     cmap = font.getBestCmap() or {}
 
@@ -397,15 +414,19 @@ def derive_kern_classes(kern_map):
             kern_left_class_count, kern_right_class_count)
 
 
-def extract_ligatures_fonttools(font_path, codepoints):
+def extract_ligatures_fonttools(font_path, codepoints, face_index=0):
     """Extract ligature substitution pairs from a font file using fonttools.
 
     Returns list of (packed_pair, ligature_codepoint) for the given codepoints.
     Multi-character ligatures are decomposed into chained pairs.
+
+    face_index: index into a TrueType Collection (.ttc / .otc). Use 0 for
+    most single-face TTF/OTF files. For Apple's Hiragino/PingFang TTCs you
+    will typically need a non-zero index (inspect with otfinfo -i).
     """
     from fontTools.ttLib import TTFont
 
-    font = TTFont(font_path)
+    font = TTFont(font_path, fontNumber=face_index)
     cmap = font.getBestCmap() or {}
 
     # Build glyph_name -> codepoint and codepoint -> glyph_name maps
@@ -515,14 +536,20 @@ def extract_ligatures_fonttools(font_path, codepoints):
     return pairs
 
 
-def rasterize_font_style(fontfile, size, intervals, style_id=0, force_autohint=False):
-    """Rasterize all glyphs for one font style. Returns StyleRasterData."""
+def rasterize_font_style(fontfile, size, intervals, style_id=0, force_autohint=False, face_index=0):
+    """Rasterize all glyphs for one font style. Returns StyleRasterData.
+
+    face_index: index into a TrueType Collection (.ttc / .otc). Must be
+    passed through to both the FreeType rasterizer and the fonttools
+    kerning/ligature extractors so that all three sources see the same
+    physical face.
+    """
     import freetype
 
     style_names = {0: "regular", 1: "bold", 2: "italic", 3: "bolditalic"}
     style_label = style_names.get(style_id, str(style_id))
 
-    face = freetype.Face(fontfile)
+    face = freetype.Face(fontfile, face_index)
     # Set font size at 150 DPI (matching fontconvert.py) BEFORE any glyph load.
     # load_glyph() with FT_LOAD_RENDER renders at the active size, so calling
     # it before set_char_size() would waste work at the default size and risk
@@ -661,7 +688,7 @@ def rasterize_font_style(fontfile, size, intervals, style_id=0, force_autohint=F
     ppem = size * 150.0 / 72.0
     all_cps = set(g.code_point for g, _ in all_glyphs)
 
-    kern_map = extract_kerning_fonttools(fontfile, all_cps, ppem)
+    kern_map = extract_kerning_fonttools(fontfile, all_cps, ppem, face_index=face_index)
     # SMP codepoints (> U+FFFF) cannot be stored in the uint16 kern codepoint
     # field; drop them before class derivation to avoid a downstream
     # struct.error when packing the binary kern tables.
@@ -680,7 +707,7 @@ def rasterize_font_style(fontfile, size, intervals, style_id=0, force_autohint=F
     # SMP codepoints in ligature inputs / outputs are filtered inside
     # extract_ligatures_fonttools (see the codepoints_set filter), so every
     # entry returned here is already 16-bit safe.
-    ligature_pairs = extract_ligatures_fonttools(fontfile, all_cps)
+    ligature_pairs = extract_ligatures_fonttools(fontfile, all_cps, face_index=face_index)
     if len(ligature_pairs) > 255:
         print(f"  [{style_label}] WARNING: {len(ligature_pairs)} ligature pairs exceeds uint8_t max (255), truncating",
               file=sys.stderr)
@@ -760,10 +787,14 @@ def style_sections_total_size(sections):
 # --- File writers ---
 
 def generate_cpfont_multistyle(style_fonts, size, intervals, output_path,
-                               force_autohint=False):
+                                force_autohint=False, face_index=0):
     """Generate a multi-style v4 .cpfont file.
 
     style_fonts: dict of {style_id: fontfile_path} e.g. {0: "Regular.ttf", 2: "Italic.ttf"}
+
+    face_index: index into a TrueType Collection (.ttc / .otc). Passed
+    through to rasterize_font_style (and from there to fonttools) so that
+    all sources operate on the same face inside a collection.
     """
     MAGIC = b"CPFONT\x00\x00"
     HEADER_SIZE = 32
@@ -778,7 +809,7 @@ def generate_cpfont_multistyle(style_fonts, size, intervals, output_path,
         print(f"  Rasterizing style {style_id}...", file=sys.stderr)
         raster_data[style_id] = rasterize_font_style(
             fontfile, size, intervals, style_id=style_id,
-            force_autohint=force_autohint)
+            force_autohint=force_autohint, face_index=face_index)
 
     # Pack binary sections for each style
     packed_sections = {}  # style_id -> tuple of section bytearrays
@@ -873,6 +904,11 @@ def main():
                         help="Font family name for output filenames (default: derived from font filename).")
     parser.add_argument("--force-autohint", dest="force_autohint", action="store_true",
                         help="Force FreeType auto-hinter instead of native font hinting.")
+    parser.add_argument("--face-index", type=int, dest="face_index", default=0,
+                        help="Face index inside a TTC/OTC TrueType collection (default: 0). "
+                             "Required for Apple's Hiragino Sans.ttc / PingFang.ttc which contain "
+                             "multiple faces (weights + language variants). Start with 0 and "
+                             "inspect with 'otfinfo -i' if needed.")
     parser.add_argument("-o", "--output", dest="output",
                         help="Output file path (for single-size mode).")
     parser.add_argument("--output-dir", dest="output_dir",
@@ -977,7 +1013,7 @@ def main():
         print(f"Generating {output_path} (size {sz}, {len(style_fonts)} style(s), v4)...", file=sys.stderr)
         total_size += generate_cpfont_multistyle(
             style_fonts, sz, intervals, output_path,
-            force_autohint=args.force_autohint)
+            force_autohint=args.force_autohint, face_index=args.face_index)
     print(f"\nTotal: {len(sizes)} files, {total_size / 1024 / 1024:.2f} MB", file=sys.stderr)
 
 

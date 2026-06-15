@@ -11,6 +11,37 @@ CrossPoint 1.3.0's on-demand SD-card font system.
 
 ## Generation
 
+### For mixed English + Chinese books (recommended for most users)
+
+If your books contain both English and Chinese, generate a single font family
+using the new `mixed` preset. This produces one set of `.cpfont` files that
+contains both high-quality Latin glyphs (from the "reading" preset) and full
+CJK coverage. Both languages will then render from the *same* SD font family
+(selected via `SETTINGS.getReaderFontId()`), eliminating missing-glyph boxes
+for English text when a CJK-only font is active.
+
+```bash
+python3 lib/EpdFont/scripts/fontconvert_sdcard.py \
+  --intervals mixed \
+  --sizes 14,16,18 --style regular \
+  NotoSansCJKsc-Regular.otf \
+  --output-dir NotoSansCJKMixed/
+```
+
+This produces three 2-bit anti-aliased `.cpfont` files in `NotoSansCJKMixed/`:
+- `NotoSansCJKMixed-14.cpfont`
+- `NotoSansCJKMixed-16.cpfont`
+- `NotoSansCJKMixed-18.cpfont`
+
+**Installation is identical** to the pure-CJK case below, except you copy into
+`/.fonts/NotoSansCJKMixed/` and select the family named `NotoSansCJKMixed`.
+After installing a mixed font, **delete the entire `.crosspoint/` cache
+directory on the SD card** so the reader re-measures glyphs from the new font
+for all previously opened books.
+
+Keep the pure-CJK instructions (next section) only if you exclusively read
+Chinese-language material and want the smallest possible CJK font files.
+
 ```bash
 python3 lib/EpdFont/scripts/fontconvert_sdcard.py \
   --intervals cjk \
@@ -23,6 +54,59 @@ This produces three 2-bit anti-aliased `.cpfont` files in `NotoSansCJK/`:
 - `NotoSansCJK-14.cpfont`
 - `NotoSansCJK-16.cpfont`
 - `NotoSansCJK-18.cpfont`
+
+### Generating from Apple's macOS system fonts (Hiragino / PingFang)
+
+Apple ships high-quality CJK fonts as part of macOS. These live in
+TrueType Collections (`.ttc`) and contain multiple faces (different weights
+and language variants for Japanese vs Simplified/Traditional Chinese).
+
+Typical locations (exact names may vary by macOS version):
+
+- `/System/Library/Fonts/Hiragino Sans.ttc`
+- `/System/Library/Fonts/PingFang.ttc`
+- `/Library/Fonts/...` (user-installed copies)
+
+To generate a mixed CJK+Latin font from an Apple TTC, use the new
+`--face-index` flag. The script now forwards the index to both `fontTools.ttLib.TTFont`
+(kerning/ligatures) and `freetype.Face` (rasterizer), so all three data sources
+operate on the exact same physical face inside the collection.
+
+Example (Hiragino Sans, face 0, mixed preset):
+
+```bash
+python3 lib/EpdFont/scripts/fontconvert_sdcard.py \
+  --intervals mixed \
+  --sizes 14,16,18 --style regular \
+  --face-index 0 \
+  "/System/Library/Fonts/Hiragino Sans.ttc" \
+  --output-dir HiraginoSansMixed/
+```
+
+**Important**:
+
+- Start with `--face-index 0`. If the resulting glyphs look wrong (wrong
+  language variant, missing weights, etc.), list the faces inside the TTC:
+
+  ```bash
+  otfinfo -i "/System/Library/Fonts/Hiragino Sans.ttc"
+  # or
+  python3 -c "
+  from fontTools.ttLib import TTFont
+  t = TTFont('/System/Library/Fonts/Hiragino Sans.ttc')
+  print(t.reader.numFonts)
+  for i in range(t.reader.numFonts):
+      print(i, t.reader.getSubCollection(i).getBestCmap())
+  "
+  ```
+
+- The fonts are Apple's proprietary system fonts. The generated `.cpfont`
+  files are for **personal use only**. Do not redistribute the `.cpfont` files
+  or the original TTCs. Respect Apple's licensing.
+
+- After installing a font generated from an Apple TTC, **delete the entire
+  `.crosspoint/` cache directory on the SD card** (same as for Noto fonts) so
+  the reader re-measures glyphs for previously opened books.
 
 ## Installation
 
@@ -72,6 +156,7 @@ unreadable, or contains no `.cpfont` files.
   `/.fonts/NotoSansCJK/`, not at `/fonts/...`.
 - **Pages render as missing-glyph boxes**: the `.cpfont` was generated
   without `--intervals cjk` and lacks the CJK codepoint range.
-  Regenerate with the correct flag.
+  Regenerate with the correct flag. If you are using a CJK-only font on a
+  bilingual book, regenerate with `--intervals mixed` instead.
 - **Out of heap during prewarm**: reduce `MAX_PAGE_GLYPHS` from 512 to
   256 in `lib/EpdFont/SdCardFont.h:23` and rebuild.
